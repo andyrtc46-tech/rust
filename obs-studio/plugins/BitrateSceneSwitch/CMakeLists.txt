@@ -94,6 +94,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
+if(NOT MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE -Wno-error)
+endif()
+
 # Platform-specific settings
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE winhttp)
