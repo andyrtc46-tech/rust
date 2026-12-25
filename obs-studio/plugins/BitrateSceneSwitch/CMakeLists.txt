@@ -14,8 +14,13 @@ add_compile_definitions(PLUGIN_VERSION="${PROJECT_VERSION}")
 if(NOT TARGET OBS::libobs)
     find_package(libobs REQUIRED)
 endif()
-if(NOT TARGET OBS::obs-frontend-api)
+if(TARGET OBS::frontend-api)
+    set(OBS_FRONTEND_API_TARGET OBS::frontend-api)
+elseif(TARGET OBS::obs-frontend-api)
+    set(OBS_FRONTEND_API_TARGET OBS::obs-frontend-api)
+else()
     find_package(obs-frontend-api REQUIRED)
+    set(OBS_FRONTEND_API_TARGET OBS::obs-frontend-api)
 endif()
 
 # Find Qt6
@@ -79,7 +84,7 @@ add_library(${PROJECT_NAME} MODULE
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     OBS::libobs
-    OBS::obs-frontend-api
+    ${OBS_FRONTEND_API_TARGET}
     Qt6::Widgets
     Qt6::Core
     CURL::libcurl
