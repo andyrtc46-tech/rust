@@ -4,3 +4,9 @@ project(obs_srtla_jni C)
 add_library(srtla SHARED srtla_jni.c)
 target_compile_options(srtla PRIVATE -Wall -Wextra -O2)
 target_link_libraries(srtla PRIVATE log)
+
+set(OBS_RUST_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../rust-core")
+if(EXISTS "${OBS_RUST_CORE_DIR}/CMakeLists.txt")
+  add_subdirectory("${OBS_RUST_CORE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/obs-rust-core")
+endif()
+

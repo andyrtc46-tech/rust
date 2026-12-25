@@ -101,6 +101,12 @@ def clean_android_intermediates(frontend_dir: Path, android_build: Path, abi: st
     if app_lib.is_file():
         shutil.copy2(app_lib, libs_abi / app_lib.name)
 
+    repo_root = Path(__file__).resolve().parent.parent
+    rust_core_lib = repo_root / "deps-android" / "rust-core" / abi / "libobs_rust_core.so"
+    if rust_core_lib.is_file():
+        shutil.copy2(rust_core_lib, libs_abi / rust_core_lib.name)
+        print(f"Staged {rust_core_lib.name} into {libs_abi}", flush=True)
+
     for rel in (
         Path("obs-studio.apk"),
         Path("build/outputs/apk"),

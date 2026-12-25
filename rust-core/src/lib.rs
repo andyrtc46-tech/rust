@@ -7,6 +7,7 @@
 use std::ffi::CStr;
 use std::os::raw::c_char;
 
+pub mod audio;
 pub mod config;
 
 /// Recommended video bitrate (in kbps) for a given resolution, FPS, and

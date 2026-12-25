@@ -33,6 +33,10 @@ int32_t obs_rust_parse_ini_value(const char *ini_ptr, const char *section_ptr,
                                  const char *key_ptr, char *out_buf,
                                  size_t out_len);
 
+float obs_rust_linear_to_db(float amplitude);
+float obs_rust_db_to_linear(float db);
+float obs_rust_compute_rms_i16(const int16_t *samples, size_t count);
+
 #ifdef __cplusplus
 }
 #endif
