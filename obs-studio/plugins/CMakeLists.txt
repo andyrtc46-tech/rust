@@ -142,6 +142,16 @@ if(OS_ANDROID)
   add_subdirectory(obs-ffmpeg)
   add_subdirectory(obs-libfdk)
 
+  option(ENABLE_BITRATE_SCENE_SWITCH "Enable building BitrateSceneSwitch plugin on Android" ON)
+  if(ENABLE_BITRATE_SCENE_SWITCH AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/BitrateSceneSwitch/CMakeLists.txt")
+    add_subdirectory(BitrateSceneSwitch)
+  endif()
+
+  option(ENABLE_IRL_SOURCE "Enable bundling prebuilt obs-irl-source Rust plugin on Android" OFF)
+  if(ENABLE_IRL_SOURCE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/obs-irl-source/CMakeLists.txt")
+    add_subdirectory(obs-irl-source)
+  endif()
+
   set(OBS_ANDROID_LIBDATACHANNEL_SOURCE "$ENV{OBS_ANDROID_LIBDATACHANNEL_SOURCE}" CACHE PATH
     "Android WHIP dependency: libdatachannel checkout with its submodules")
   if(OBS_ANDROID_LIBDATACHANNEL_SOURCE)

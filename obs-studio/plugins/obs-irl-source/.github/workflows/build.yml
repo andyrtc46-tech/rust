@@ -1,0 +1,383 @@
+name: Build
+
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+# The plugin bundles its own static FFmpeg/libsrt and binds to libobs only
+# through hand-written FFI (raw-dylib on Windows, undefined symbols elsewhere),
+# so nothing here builds libobs any more. libobs gates a module on
+# (major, minor) <= host version and looks up nothing but obs_module_*, so one
+# artifact per platform loads on the floor below and every newer release.
+env:
+  # Documentation of that floor; it is mirrored by the api_version in
+  # declare_module! (crates/irl-source/src/lib.rs). Raise both only to drop
+  # support for older OBS releases, never to chase a newer one.
+  OBS_VERSION: "32.1.2"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-x64:
+    # Built on 22.04 for glibc compatibility: the plugin is a cdylib loaded
+    # into OBS, including the Flatpak sandbox (Freedesktop SDK 25.08). A
+    # binary linked against 26.04's glibc 2.43 fails there with
+    # "version `GLIBC_2.43' not found" (see #29). 22.04's glibc 2.35 runs on
+    # every newer glibc, so one artifact covers system OBS and Flatpak.
+    runs-on: blacksmith-4vcpu-ubuntu-2204
+    steps:
+      - uses: useblacksmith/checkout@v1
+
+      # clang/libclang is a build dependency now: ffmpeg-sys-next runs bindgen
+      # over the bundled FFmpeg headers, and obs-sys does the same for its
+      # layout test.
+      - name: Install dependencies
+        run: |
+          # 22.04's distro libobs-dev is 27.x, which predates
+          # video_format_get_parameters_for_format (30.x), so the
+          # video_pipeline test would fail against it at runtime. The OBS
+          # PPA carries 30.2.3 for jammy and its obs-studio package ships
+          # libobs.so plus the headers, which is all `-lobs` needs; every
+          # libobs symbol obs-sys declares is present in 30.2.3. Building
+          # libobs from source is not an option here: 32.x wants cmake 3.28
+          # and FFmpeg 6, and jammy has 3.22 and 4.4.
+          sudo add-apt-repository -y ppa:obsproject/obs-studio
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake pkg-config nasm meson ninja-build \
+            clang libclang-dev libva-dev curl obs-studio libsimde-dev
+
+          # layout-test pins the hand-written structs to the OBS floor the
+          # plugin declares, not to whichever libobs this runner happens to
+          # link against, so it reads the OBS_VERSION source headers. Two
+          # things a source tree lacks that bindgen still needs: obsconfig.h,
+          # which OBS's cmake generates and obs-config.h includes
+          # unconditionally (the five defines below are all a header-only
+          # parse wants from it), and SIMDe, which libobs/util/sse-intrin.h
+          # includes as <simde/x86/sse2.h> and OBS does not vendor — hence
+          # libsimde-dev above.
+          curl -fsSL "https://github.com/obsproject/obs-studio/archive/refs/tags/${OBS_VERSION}.tar.gz" -o /tmp/obs.tar.gz
+          tar -xf /tmp/obs.tar.gz -C /tmp
+          OBS_HEADERS="/tmp/obs-studio-${OBS_VERSION}/libobs"
+          printf '%s\n' \
+            '#pragma once' \
+            '#define OBS_DATA_PATH "share/obs"' \
+            '#define OBS_PLUGIN_PATH "lib/x86_64-linux-gnu/obs-plugins"' \
+            '#define OBS_PLUGIN_DESTINATION "obs-plugins/64bit"' \
+            '#define OBS_RELEASE_CANDIDATE 0' \
+            '#define OBS_BETA 0' > "${OBS_HEADERS}/obsconfig.h"
+          echo "OBS_INCLUDE_DIR=${OBS_HEADERS}" >> "$GITHUB_ENV"
+
+          echo "--- glibc ---"
+          ldd --version | head -n1
+          echo "--- libobs ---"
+          dpkg-query -W -f='obs-studio ${Version}\n' obs-studio
+          nm -D /usr/lib/x86_64-linux-gnu/libobs.so \
+            | grep -q video_format_get_parameters_for_format \
+            || { echo "libobs is too old: no video_format_get_parameters_for_format" >&2; exit 1; }
+          echo "--- OBS ${OBS_VERSION} headers for layout-test ---"
+          test -f "${OBS_HEADERS}/obs.h" || { echo "obs.h missing" >&2; exit 1; }
+
+      # rust-toolchain.toml pins the channel; this materialises it before the
+      # cache action inspects it.
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Bust the cargo target cache when the bundled FFmpeg changes.
+          # Swatinem's key is Cargo.lock + rust version, so a rebuilt
+          # libavutil.a (e.g. after the vaMapBuffer2 dlsym patch) would
+          # otherwise be shadowed by a restored libffmpeg_sys_next.rlib
+          # built from the old libavutil.a (see PR #20).
+          shared-key: linux-deps-${{ hashFiles('deps/versions.env', 'deps/build-deps.sh') }}
+
+      # Only the install prefix is cached. The source and object trees are an
+      # order of magnitude larger and the build-marker files live inside the
+      # prefix, so a restored prefix alone is enough to skip every dep build.
+      - name: Cache bundled deps
+        id: cache-deps
+        uses: actions/cache@v6
+        with:
+          path: deps/.build/prefix
+          # Key includes the runner glibc (22.04's 2.35). The previous 26.04
+          # prefix cached static libs that reference glibc 2.38+ fortified
+          # symbols (__isoc23_*) and libva 2.20 vaMapBuffer2, which fail to
+          # link on 22.04 (see PR #20 linux-x64 Test failure).
+          key: irl-deps-linux-x64-22.04-${{ hashFiles('deps/versions.env', 'deps/build-deps.sh') }}
+
+      - name: Build bundled deps
+        run: ./deps/build-deps.sh
+
+      - name: Bust cargo cache for rebuilt FFmpeg
+        run: cargo clean -p ffmpeg-sys-next -p irl-ffmpeg || true
+
+      - name: Build
+        run: cargo build --release --workspace
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Check deadlocks feature
+        run: cargo check -p irl-source --features deadlocks
+
+      # Formatting, spelling and the TLS provider are checked once, on Linux:
+      # they read the tree, not the platform, so running them per platform only
+      # buys three copies of the same failure. `make style` fixes the first two
+      # locally.
+      - name: Format check
+        run: make style-check
+
+      - name: Spell check
+        run: |
+          pipx install codespell
+          make spell-check
+
+      # Cargo.lock must keep resolving rustls onto ring: aws-lc-sys would put
+      # cmake, nasm, perl and go on every build machine.
+      - name: TLS provider
+        run: make tls-provider
+
+      # libobs is installed here (OBS PPA, see above), so the test binaries
+      # that touch libobs symbols (obs, irl-source) link and run on this
+      # runner only.
+      - name: Test
+        run: cargo test --workspace
+
+      # Asserts the hand-written obs-sys structs against the real headers.
+      - name: Test obs-sys layout against libobs headers
+        run: cargo test -p obs-sys --features layout-test
+
+      - name: Verify isolation
+        run: ./scripts/verify-plugin.sh target/release/libobs_irl_source.so
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: obs-irl-source-linux-x64
+          path: target/release/libobs_irl_source.so
+
+  windows-x64:
+    runs-on: blacksmith-4vcpu-windows-2025
+    steps:
+      - uses: actions/checkout@v6
+
+      # The x64 MSVC environment, exported to every later step. Done by hand
+      # rather than through ilammy/msvc-dev-cmd, which is unmaintained and
+      # still targets Node 20: vswhere finds the newest toolset on the image,
+      # vcvarsall.bat configures it, and the shell's environment becomes the
+      # job's.
+      - name: Setup MSVC
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL ( echo No Visual Studio with the x64 C++ toolset found & exit /b 1 )
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          set >> "%GITHUB_ENV%"
+
+      # librist builds with meson. It has to be the Windows-native meson (so it
+      # detects cl.exe rather than looking for a POSIX toolchain), which
+      # path-type: inherit below then makes visible inside MSYS2.
+      - name: Install meson
+        shell: pwsh
+        run: pip install --disable-pip-version-check meson ninja
+
+      # FFmpeg's configure needs a POSIX shell even when it drives cl.exe.
+      # path-type: inherit keeps the MSVC environment visible inside MSYS2.
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          path-type: inherit
+          update: false
+          install: make nasm diffutils pkgconf
+
+      # bindgen needs libclang. The runner image ships LLVM, but pin it
+      # explicitly so a change of image cannot silently break the build.
+      - name: Install LLVM
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\libclang.dll")) {
+            choco install llvm -y --no-progress
+          }
+          "LIBCLANG_PATH=$env:ProgramFiles\LLVM\bin" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install the pinned Rust toolchain
+        shell: pwsh
+        run: rustup show active-toolchain; if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache bundled deps
+        id: cache-deps
+        uses: actions/cache@v6
+        with:
+          path: deps/.build/prefix
+          key: irl-deps-windows-x64-${{ hashFiles('deps/versions.env', 'deps/build-deps.sh') }}
+
+      - name: Build bundled deps
+        shell: msys2 {0}
+        run: ./deps/build-deps.sh
+
+      - name: Build
+        shell: cmd
+        run: cargo build --release --workspace
+
+      - name: Clippy
+        shell: cmd
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # Only the FFI-free crates: a test binary that references a libobs
+      # symbol imports obs.dll, and there is no OBS installed on this runner
+      # for it to load against. The libobs-touching tests run on Linux.
+      # The sleep test is the exception: it is Windows-only (libobs's
+      # os_sleep_ms(1) is Sleep(0) there) and references no libobs symbol.
+      - name: Test
+        shell: cmd
+        run: |
+          cargo test -p irl-core -p irl-ffmpeg -p irl-provider
+          cargo test -p obs --test sleep
+
+      - name: Verify isolation
+        shell: pwsh
+        run: |
+          $dll = "target/release/obs_irl_source.dll"
+          $deps = (dumpbin /dependents $dll) -join "`n"
+          $exports = (dumpbin /exports $dll) -join "`n"
+
+          $fail = $false
+          if ($deps -match 'av(codec|format|util)-\d+\.dll|sws(cale)?-\d+\.dll|swresample-\d+\.dll') {
+            Write-Host "  FAIL  plugin still imports a host FFmpeg DLL"; $fail = $true
+          } else {
+            Write-Host "  ok    no FFmpeg DLL imports (host FFmpeg not required)"
+          }
+          # raw-dylib generates the obs.dll import table entry at link time;
+          # if it is missing, the plugin resolved libobs some other way.
+          if ($deps -match '(?i)\bobs\.dll\b') {
+            Write-Host "  ok    imports obs.dll (raw-dylib binding to libobs)"
+          } else {
+            Write-Host "  FAIL  obs.dll not imported"; $fail = $true
+          }
+          if ($exports -match '\bav_|\bavcodec_|\bsrt_|\bmbedtls_') {
+            Write-Host "  FAIL  bundled stack symbols are exported"; $fail = $true
+          } else {
+            Write-Host "  ok    bundled stack symbols not exported"
+          }
+          if ($exports -match 'obs_module_load') {
+            Write-Host "  ok    obs_module_load exported"
+          } else {
+            Write-Host "  FAIL  obs_module_load missing"; $fail = $true
+          }
+          if ($fail) { Write-Host $deps; Write-Host $exports; exit 1 }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: obs-irl-source-windows-x64
+          path: |
+            target/release/obs_irl_source.dll
+            # PDB ships in the CI artifact (not the release zip) so a crash
+            # log resolves plugin frames to function names. OBS's crash
+            # handler reads it if it sits next to the DLL. It keeps its cargo
+            # name; only the DLL is renamed when packaging.
+            target/release/obs_irl_source.pdb
+
+      # Built on every push rather than only in the release workflow, so a
+      # syntax error in the .iss fails a normal build instead of a tag. The
+      # version comes from Cargo.toml, which the release workflow already
+      # verifies against the tag before it gets here.
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $match = Select-String -Path Cargo.toml `
+            -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+)"' |
+            Select-Object -First 1
+          if (-not $match) { throw 'Could not read the version from Cargo.toml' }
+          $version = $match.Matches[0].Groups[1].Value
+
+          # Staged where the release zip has the DLL; the .iss copies it to
+          # both places OBS looks.
+          New-Item -ItemType Directory -Force -Path dist\windows\obs-irl-source | Out-Null
+          Copy-Item target\release\obs_irl_source.dll dist\windows\obs-irl-source\obs-irl-source.dll
+
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup' }
+
+          & $iscc "/DPluginVersion=$version" "/DPayloadDir=..\dist\windows" installer\obs-irl-source.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist\*.exe
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: obs-irl-source-windows-installer
+          path: dist/*.exe
+
+  macos-arm64:
+    runs-on: blacksmith-6vcpu-macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      # bindgen's libclang: the Xcode toolchain's, so it matches the SDK the
+      # rest of the build uses.
+      LIBCLANG_PATH: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib
+    steps:
+      - uses: actions/checkout@v6
+
+      # ffmpeg is intentionally NOT installed from Homebrew. The plugin links
+      # the bundled static stack instead, which is what removes its dependency
+      # on whatever FFmpeg the host OBS ships. libobs itself is no longer
+      # built here, so its build-time headers (simde, uthash, jansson) are
+      # gone too.
+      - name: Install build tools
+        run: brew install cmake pkg-config nasm meson ninja
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache bundled deps
+        id: cache-deps
+        uses: actions/cache@v6
+        with:
+          path: deps/.build/prefix
+          key: irl-deps-macos-arm64-${{ hashFiles('deps/versions.env', 'deps/build-deps.sh') }}
+
+      - name: Build bundled deps
+        run: ./deps/build-deps.sh
+
+      - name: Build
+        run: cargo build --release --workspace
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Check deadlocks feature
+        run: cargo check -p irl-source --features deadlocks
+
+      # As on Windows: the libobs-touching test binaries need a libobs to
+      # resolve against at load time, and there is none on this runner.
+      - name: Test
+        run: cargo test -p irl-core -p irl-ffmpeg -p irl-provider
+
+      - name: Verify isolation
+        run: ./scripts/verify-plugin.sh target/release/libobs_irl_source.dylib
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: obs-irl-source-macos-arm64
+          path: target/release/libobs_irl_source.dylib

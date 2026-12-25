@@ -1,0 +1,12 @@
+target/
+build/
+dist/
+deps/.build/
+.cache/
+*.o
+*.so
+*.dll
+*.dylib
+*.pdb
+.DS_Store
+.claude/

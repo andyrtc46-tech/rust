@@ -1,0 +1,52 @@
+name: Build obs-irl-source (Android)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "obs-studio/plugins/obs-irl-source/**"
+      - "scripts/build-irl-source.sh"
+      - ".github/workflows/build-irl-source.yml"
+  pull_request:
+    paths:
+      - "obs-studio/plugins/obs-irl-source/**"
+      - "scripts/build-irl-source.sh"
+      - ".github/workflows/build-irl-source.yml"
+  workflow_dispatch:
+    inputs:
+      ffmpeg_dir:
+        description: "Path to Android arm64-v8a static FFmpeg prefix (optional override)"
+        required: false
+        default: ""
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk and libclang (for bindgen)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
+          cargo install cargo-ndk --locked
+
+      - name: Build Android arm64-v8a release library
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+          FFMPEG_DIR: ${{ github.event.inputs.ffmpeg_dir || env.FFMPEG_DIR }}
+        run: |
+          chmod +x scripts/build-irl-source.sh
+          ./scripts/build-irl-source.sh
+
+      - name: Upload Android arm64-v8a library
+        uses: actions/upload-artifact@v4
+        with:
+          name: obs-irl-source-arm64-v8a
+          path: deps-android/irl-source/arm64-v8a/*.so
