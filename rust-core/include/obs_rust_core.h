@@ -37,6 +37,12 @@ float obs_rust_linear_to_db(float amplitude);
 float obs_rust_db_to_linear(float db);
 float obs_rust_compute_rms_i16(const int16_t *samples, size_t count);
 
+int32_t obs_rust_classify_bitrate_state(uint32_t bitrate_kbps, uint32_t rtt_ms,
+                                        uint32_t low_bitrate_kbps,
+                                        uint32_t offline_bitrate_kbps,
+                                        uint32_t rtt_low_ms,
+                                        uint32_t rtt_offline_ms);
+
 #ifdef __cplusplus
 }
 #endif
