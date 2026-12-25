@@ -319,7 +319,7 @@ ChatCommand ChatClient::parseCommandForConfig(const ChatConfig &cfg, const std::
     std::string lower = message;
     std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
     
-    auto checkCmd = [&](const std::string& cmd, ChatCommand type) -> bool {
+    auto checkCmd = [&](const std::string& cmd, ChatCommand /*type*/) -> bool {
         std::string cmdLower = cmd;
         std::transform(cmdLower.begin(), cmdLower.end(), cmdLower.begin(), ::tolower);
         if (lower == cmdLower || lower.substr(0, cmdLower.length() + 1) == cmdLower + " ") {

@@ -78,6 +78,7 @@ jobs:
         env:
           FFMPEG_DIR: ${{ github.event.inputs.ffmpeg_dir || format('{0}/deps-android/prebuilt/arm64-v8a', github.workspace) }}
         run: |
+          (cd obs-studio/plugins/obs-irl-source && rustup target add aarch64-linux-android)
           chmod +x scripts/build-irl-source.sh
           ./scripts/build-irl-source.sh
 
