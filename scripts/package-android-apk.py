@@ -63,6 +63,11 @@ def stage_plugins(build_dir: Path, package_source: Path, ndk: Path, scripts_dir:
     for mod in modules:
         shutil.copy2(mod, pkg_assets / mod.name)
 
+    bss_so = build_dir / "plugins" / "BitrateSceneSwitch" / "BitrateSceneSwitch.so"
+    if bss_so.is_file() and not (pkg_assets / "BitrateSceneSwitch.so").exists():
+        shutil.copy2(bss_so, pkg_assets / "BitrateSceneSwitch.so")
+        print(f"Staged {bss_so.name} into {pkg_assets}", flush=True)
+
     irl_source_dir = scripts_dir.parent / "deps-android" / "irl-source" / "arm64-v8a"
     if irl_source_dir.is_dir():
         irl_libs = sorted(irl_source_dir.glob("*.so"))
