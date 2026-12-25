@@ -20,7 +20,11 @@ if [[ -z "${FFMPEG_DIR:-}" ]]; then
   exit 1
 fi
 
+SYSROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+API_LEVEL="${ANDROID_API_LEVEL:-29}"
+export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-android${API_LEVEL} --sysroot=${SYSROOT} ${BINDGEN_EXTRA_CLANG_ARGS:-}"
+
 mkdir -p "${OUT_DIR}"
-echo "[obs-irl-source] Building Android arm64-v8a release library..."
-(cd "${CRATE_DIR}" && cargo ndk -t arm64-v8a -o "${OUT_DIR}" build --release -p irl-source)
+echo "[obs-irl-source] Building Android arm64-v8a release library (API ${API_LEVEL})..."
+(cd "${CRATE_DIR}" && cargo ndk -t arm64-v8a --platform "${API_LEVEL}" -o "${OUT_DIR}" build --release -p irl-source)
 echo "[obs-irl-source] Built: ${OUT_DIR}/arm64-v8a/libobs_irl_source.so"
