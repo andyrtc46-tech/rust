@@ -22,7 +22,8 @@ fi
 
 SYSROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 API_LEVEL="${ANDROID_API_LEVEL:-29}"
-export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-android${API_LEVEL} --sysroot=${SYSROOT} ${BINDGEN_EXTRA_CLANG_ARGS:-}"
+export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-android${API_LEVEL} --sysroot=${SYSROOT} -D__ANDROID_API__=${API_LEVEL} ${BINDGEN_EXTRA_CLANG_ARGS:-}"
+export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="${BINDGEN_EXTRA_CLANG_ARGS}"
 
 mkdir -p "${OUT_DIR}"
 echo "[obs-irl-source] Building Android arm64-v8a release library (API ${API_LEVEL})..."
