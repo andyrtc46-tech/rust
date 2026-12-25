@@ -20,8 +20,7 @@ case "${MODE}" in
     OUT_DIR="${2:-${ROOT_DIR}/deps-android/rust-core}"
     mkdir -p "${OUT_DIR}"
     echo "[rust-core] Building Android arm64-v8a release library..."
-    cargo ndk -t arm64-v8a -o "${OUT_DIR}" \
-      build --release --manifest-path "${CRATE_DIR}/Cargo.toml"
+    (cd "${CRATE_DIR}" && cargo ndk -t arm64-v8a -o "${OUT_DIR}" build --release)
     echo "[rust-core] Built: ${OUT_DIR}/arm64-v8a/libobs_rust_core.so"
     ;;
   *)
