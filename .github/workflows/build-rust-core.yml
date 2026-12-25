@@ -1,0 +1,49 @@
+name: Build obs-rust-core
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rust-core/**"
+      - "scripts/build-rust-core.sh"
+      - ".github/workflows/build-rust-core.yml"
+  pull_request:
+    paths:
+      - "rust-core/**"
+      - "scripts/build-rust-core.sh"
+      - ".github/workflows/build-rust-core.yml"
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Run unit tests
+        run: cargo test --manifest-path rust-core/Cargo.toml
+
+      - name: Build host release library
+        run: ./scripts/build-rust-core.sh host
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build Android arm64-v8a release library
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: ./scripts/build-rust-core.sh android
+
+      - name: Upload Android arm64-v8a library
+        uses: actions/upload-artifact@v4
+        with:
+          name: obs-rust-core-arm64-v8a
+          path: |
+            deps-android/rust-core/arm64-v8a/libobs_rust_core.so
+            rust-core/include/obs_rust_core.h
