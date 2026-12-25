@@ -43,3 +43,7 @@ local.properties
 !/scripts/signing/debug.keystore
 *.p12
 *.pfx
+
+# Rust build artifacts
+rust-core/target/
+

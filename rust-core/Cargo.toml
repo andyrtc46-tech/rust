@@ -1,0 +1,19 @@
+[package]
+name = "obs-rust-core"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight Rust core utilities (C ABI) for OBS for Android"
+license = "GPL-2.0-or-later"
+
+[lib]
+name = "obs_rust_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

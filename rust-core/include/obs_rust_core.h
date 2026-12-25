@@ -1,0 +1,27 @@
+#ifndef OBS_RUST_CORE_H
+#define OBS_RUST_CORE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct ObsRustFrameStats ObsRustFrameStats;
+
+uint32_t obs_rust_recommend_bitrate_kbps(uint32_t width, uint32_t height,
+                                         uint32_t fps, uint32_t bpp_milli);
+
+int32_t obs_rust_is_valid_stream_url(const char *url_ptr);
+
+ObsRustFrameStats *obs_rust_frame_stats_new(void);
+void obs_rust_frame_stats_free(ObsRustFrameStats *stats);
+void obs_rust_frame_stats_record(ObsRustFrameStats *stats, int32_t dropped);
+uint32_t obs_rust_frame_stats_drop_rate_permille(const ObsRustFrameStats *stats);
+void obs_rust_frame_stats_reset(ObsRustFrameStats *stats);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* OBS_RUST_CORE_H */
