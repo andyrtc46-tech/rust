@@ -63,6 +63,13 @@ def stage_plugins(build_dir: Path, package_source: Path, ndk: Path, scripts_dir:
     for mod in modules:
         shutil.copy2(mod, pkg_assets / mod.name)
 
+    irl_source_dir = scripts_dir.parent / "deps-android" / "irl-source" / "arm64-v8a"
+    if irl_source_dir.is_dir():
+        irl_libs = sorted(irl_source_dir.glob("*.so"))
+        if irl_libs:
+            shutil.copy2(irl_libs[0], pkg_assets / "obs-irl-source.so")
+            print(f"Staged prebuilt {irl_libs[0].name} as obs-irl-source.so into {pkg_assets}", flush=True)
+
     strip_bin = (
         ndk
         / "toolchains"

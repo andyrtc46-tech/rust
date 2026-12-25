@@ -288,6 +288,21 @@ jobs:
           echo "密钥库可用"
           echo "available=true" >> "$GITHUB_OUTPUT"
 
+      - name: Download prebuilt obs-irl-source (arm64-v8a)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN_ID="$(gh run list --workflow build-irl-source.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [[ -n "$RUN_ID" ]]; then
+            mkdir -p deps-android/irl-source/arm64-v8a
+            gh run download "$RUN_ID" -n obs-irl-source-arm64-v8a -D deps-android/irl-source/arm64-v8a
+            ls -lh deps-android/irl-source/arm64-v8a
+          else
+            echo "No successful build-irl-source.yml run found yet; skipping."
+          fi
+
       - name: Build APK
         env:
           SIGN_KEYSTORE: ${{ steps.keystore.outputs.available == 'true' && format('{0}/release.jks', runner.temp) || format('{0}/scripts/signing/debug.keystore', github.workspace) }}
