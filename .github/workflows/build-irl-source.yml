@@ -34,7 +34,10 @@ jobs:
             echo "$k=$v" >> "$GITHUB_ENV"
           done < scripts/toolchain-versions.env
           source scripts/toolchain-versions.env
-          NDK_PATH="/usr/local/lib/android/sdk/ndk/${NDK_VERSION}"
+          NDK_PATH="$(find /usr/local/lib/android/sdk/ndk -maxdepth 1 -mindepth 1 -type d -name '27.*' | sort -V | tail -n1 || true)"
+          if [[ -z "$NDK_PATH" || ! -d "$NDK_PATH" ]]; then
+            NDK_PATH="/usr/local/lib/android/sdk/ndk/${NDK_VERSION}"
+          fi
           if [[ ! -d "$NDK_PATH" ]]; then
             NDK_PATH="$(find /usr/local/lib/android/sdk/ndk -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1 || true)"
           fi
