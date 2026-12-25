@@ -28,7 +28,7 @@ export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="${BINDGEN_EXTRA_CLANG_ARG
 export IRL_DEPS_PREFIX="${IRL_DEPS_PREFIX:-${FFMPEG_DIR}}"
 if [[ ! -f "${IRL_DEPS_PREFIX}/irl-deps.env" ]]; then
   TRANSITIVE_LIBS=""
-  for candidate in srt rist mbedtls mbedx509 mbedcrypto z; do
+  for candidate in srt rist mbedtls mbedx509 mbedcrypto aom cjson dav1d opus vpx x264 fdk-aac z bz2 lzma png jpeg freetype xml2; do
     if [[ -f "${FFMPEG_DIR}/lib/lib${candidate}.a" ]]; then
       TRANSITIVE_LIBS="${TRANSITIVE_LIBS:+${TRANSITIVE_LIBS};}${candidate}"
     fi
