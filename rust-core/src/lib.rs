@@ -7,6 +7,8 @@
 use std::ffi::CStr;
 use std::os::raw::c_char;
 
+pub mod config;
+
 /// Recommended video bitrate (in kbps) for a given resolution, FPS, and
 /// bits-per-pixel factor scaled by 1000 (e.g., `100` for 0.10 bpp).
 ///

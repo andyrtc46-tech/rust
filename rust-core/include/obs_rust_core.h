@@ -1,6 +1,7 @@
 #ifndef OBS_RUST_CORE_H
 #define OBS_RUST_CORE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -19,6 +20,18 @@ void obs_rust_frame_stats_free(ObsRustFrameStats *stats);
 void obs_rust_frame_stats_record(ObsRustFrameStats *stats, int32_t dropped);
 uint32_t obs_rust_frame_stats_drop_rate_permille(const ObsRustFrameStats *stats);
 void obs_rust_frame_stats_reset(ObsRustFrameStats *stats);
+
+int32_t obs_rust_calc_scaled_resolution(uint32_t src_w, uint32_t src_h,
+                                        uint32_t max_w, uint32_t max_h,
+                                        uint32_t *out_w, uint32_t *out_h);
+
+uint64_t obs_rust_estimate_file_size_mb(uint32_t video_kbps,
+                                        uint32_t audio_kbps,
+                                        uint64_t duration_sec);
+
+int32_t obs_rust_parse_ini_value(const char *ini_ptr, const char *section_ptr,
+                                 const char *key_ptr, char *out_buf,
+                                 size_t out_len);
 
 #ifdef __cplusplus
 }
